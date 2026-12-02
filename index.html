@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>臺中市微水力發電潛力場址 Web GIS 圖台</title>
+  <meta name="description" content="臺中市微水力發電潛力場址互動式 Web GIS 圖台與決策篩選平台">
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+
+  <!-- App Styles -->
+  <link rel="stylesheet" href="styles.css?v=2.0">
+</head>
+<body>
+
+  <!-- Header & Live KPI Ribbon -->
+  <header class="app-header">
+    <div class="brand-section">
+      <div class="brand-icon">
+        <i class="fa-solid fa-water"></i>
+      </div>
+      <div class="brand-title">
+        <h1>臺中市微水力發電潛力場址 Web GIS 圖台</h1>
+        <p>Taichung Micro Hydropower Potential GIS Dashboard</p>
+      </div>
+    </div>
+
+    <!-- Live Filter KPI Ribbon -->
+    <div class="header-kpi-ribbon">
+      <div class="kpi-item">
+        <i class="fa-solid fa-location-dot kpi-icon"></i>
+        <span class="kpi-label">篩選場址:</span>
+        <span class="kpi-val" id="kpi-count">18 / 18</span>
+      </div>
+      <div class="kpi-item">
+        <i class="fa-solid fa-bolt kpi-icon"></i>
+        <span class="kpi-label">總裝置容量:</span>
+        <span class="kpi-val" id="kpi-kw">154.97 kW</span>
+      </div>
+      <div class="kpi-item">
+        <i class="fa-solid fa-solar-panel kpi-icon"></i>
+        <span class="kpi-label">總年發電量:</span>
+        <span class="kpi-val" id="kpi-gen">819.16 千度</span>
+      </div>
+      <div class="kpi-item">
+        <i class="fa-solid fa-leaf kpi-icon" style="color: var(--accent-green);"></i>
+        <span class="kpi-label">潛能減碳量:</span>
+        <span class="kpi-val" id="kpi-carbon">388,281 kg</span>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <button class="btn-header" id="btn-toggle-basemap">
+        <i class="fa-solid fa-map-location-dot"></i> 國土測繪圖資 (NLSC)
+      </button>
+      <button class="btn-header" id="btn-reset-filters">
+        <i class="fa-solid fa-rotate-left"></i> 重置篩選
+      </button>
+      <button class="btn-header primary" id="btn-open-guide">
+        <i class="fa-solid fa-compass"></i> 總覽導覽
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace (Sidebar + GIS Map) -->
+  <main class="app-main">
+    
+    <!-- Sidebar Panel -->
+    <aside class="sidebar-panel" id="sidebar-panel">
+      
+      <!-- Mobile Bottom-Sheet Drag/Toggle Bar -->
+      <div class="mobile-sheet-handle" id="mobile-sheet-toggle" title="點擊展開/收合場址面板">
+        <span class="sheet-bar"></span>
+        <span class="sheet-label" id="mobile-sheet-label"><i class="fa-solid fa-chevron-down"></i> 收合清單看地圖</span>
+      </div>
+
+      <!-- Search Input -->
+      <div class="sidebar-header">
+        <div class="search-box">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input type="text" id="input-search" placeholder="搜尋場址名稱、水系、行政區、饋線編號..." />
+        </div>
+      </div>
+
+      <!-- Filters Container Header with Toggle -->
+      <div class="filter-section-header" id="btn-toggle-filters">
+        <div class="filter-section-title">
+          <i class="fa-solid fa-sliders"></i>
+          <span>多重條件篩選器</span>
+        </div>
+        <i class="fa-solid fa-chevron-up toggle-icon" id="filter-toggle-icon"></i>
+      </div>
+
+      <!-- Filters Container -->
+      <div class="filters-container" id="filters-container">
+        
+        <!-- Filter Group 1: 限制因子篩選 -->
+        <div class="filter-group">
+          <div class="filter-title">
+            <span><i class="fa-solid fa-shield-halved"></i> 開發限制因子條件</span>
+            <span class="filter-hint" id="hint-constraint-count">全部場址</span>
+          </div>
+          <div class="constraint-pills" id="constraint-filter-pills">
+            <div class="c-pill active" data-constraint="ALL">全部 (18)</div>
+            <div class="c-pill no-constraint" data-constraint="NONE">
+              <i class="fa-solid fa-circle-check"></i> 無限制因子 (9)
+            </div>
+            <div class="c-pill has-constraint" data-constraint="HAS">
+              <i class="fa-solid fa-triangle-exclamation"></i> 有限制因子 (9)
+            </div>
+          </div>
+        </div>
+
+        <!-- Filter Group 2: 成果列入狀態 -->
+        <div class="filter-group">
+          <div class="filter-title">
+            <span><i class="fa-solid fa-ranking-star"></i> 潛能排序列入狀態</span>
+          </div>
+          <div class="constraint-pills" id="status-filter-pills">
+            <div class="c-pill active" data-status="ALL">全部 (18)</div>
+            <div class="c-pill" data-status="INCLUDED">列入排序成果 (16)</div>
+            <div class="c-pill" data-status="EXCLUDED">流量過低未列入 (2)</div>
+          </div>
+        </div>
+
+        <!-- Filter Group 3: 水系 / 河川流域 -->
+        <div class="filter-group">
+          <div class="filter-title">
+            <span><i class="fa-solid fa-water"></i> 水系 / 河川排水</span>
+          </div>
+          <div class="river-chips" id="river-filter-chips">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+
+        <!-- Filter Group 4: 裝置容量 (kW) Slider -->
+        <div class="filter-group">
+          <div class="filter-title">
+            <span><i class="fa-solid fa-bolt"></i> 裝置容量門檻 (kW)</span>
+            <span class="range-val" id="val-kw-slider">≥ 0 kW</span>
+          </div>
+          <div class="range-slider-wrap">
+            <input type="range" id="slider-kw" min="0" max="100" step="1" value="0" />
+          </div>
+        </div>
+
+        <!-- Filter Group 5: 年發電量 (千度) Slider -->
+        <div class="filter-group">
+          <div class="filter-title">
+            <span><i class="fa-solid fa-chart-line"></i> 年平均發電量 (千度)</span>
+            <span class="range-val" id="val-gen-slider">≥ 0 千度</span>
+          </div>
+          <div class="range-slider-wrap">
+            <input type="range" id="slider-gen" min="0" max="550" step="5" value="0" />
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Site Cards List Header & Sort Selector -->
+      <div class="site-list-header">
+        <div class="list-header-left">
+          <span><i class="fa-solid fa-arrow-down-1-9"></i> 潛能排序清單</span>
+          <span class="site-count-badge" id="list-count-badge">18 個場址</span>
+        </div>
+        <select id="select-sort-by" class="sort-select" title="選擇清單排序依據">
+          <option value="rank">依發電潛能排序 (第1名→第16名)</option>
+          <option value="site_id">依彙整表編號 (01→18)</option>
+          <option value="kw_desc">依裝置容量 (高→低)</option>
+          <option value="head_desc">依有效水頭 (高→低)</option>
+        </select>
+      </div>
+
+      <div class="site-list-container" id="site-cards-list">
+        <!-- Rendered via JS -->
+      </div>
+
+    </aside>
+
+    <!-- Leaflet GIS Map Canvas -->
+    <section class="map-container">
+      <div id="map"></div>
+
+      <!-- NLSC Map Layers Switcher Widget -->
+      <div class="nlsc-basemap-widget" id="nlsc-basemap-widget">
+        <div class="nlsc-widget-header" id="nlsc-widget-toggle" title="點擊隱藏/展開圖資切換器">
+          <div class="nlsc-brand">
+            <i class="fa-solid fa-map-location-dot"></i>
+            <span>國土測繪圖資服務雲</span>
+          </div>
+          <div class="nlsc-header-right">
+            <span class="nlsc-badge">NLSC WMTS</span>
+            <i class="fa-solid fa-chevron-up nlsc-toggle-icon"></i>
+          </div>
+        </div>
+        <div class="nlsc-layers-grid" id="nlsc-layers-grid">
+          <div class="nlsc-layer-btn active" data-layer="nlsc_emap">
+            <i class="fa-solid fa-map"></i>
+            <span>通用版電子地圖</span>
+          </div>
+          <div class="nlsc-layer-btn" data-layer="nlsc_photo">
+            <i class="fa-solid fa-plane-departure"></i>
+            <span>正射影像圖 (航照)</span>
+          </div>
+          <div class="nlsc-layer-btn" data-layer="nlsc_cadastral">
+            <i class="fa-solid fa-vector-square"></i>
+            <span>地籍圖 (段籍地號)</span>
+          </div>
+          <div class="nlsc-layer-btn" data-layer="nlsc_b5000">
+            <i class="fa-solid fa-draw-polygon"></i>
+            <span>1/5000 細部圖</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Map Floating Legend -->
+      <div class="map-legend" id="map-legend">
+        <div class="legend-title" id="map-legend-toggle" title="點擊收合/展開圖例">
+          <span>場址條件與排序圖例</span>
+          <i class="fa-solid fa-chevron-down legend-toggle-icon"></i>
+        </div>
+        <div class="legend-items">
+          <div class="legend-item"><span class="legend-color" style="background: var(--status-clean);"></span> 無限制因子（列入排序）</div>
+          <div class="legend-item"><span class="legend-color" style="background: var(--status-warn);"></span> 有限制因子（生態/環評/饋線/私有地）</div>
+          <div class="legend-item"><span class="legend-color" style="background: var(--status-excl);"></span> 流量過低（成果不列入表中）</div>
+          <div class="legend-note">※ 圓圈內數字為「發電潛能排序名次」</div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Guided Overview Modal -->
+  <div class="modal-backdrop active" id="guided-overview-modal">
+    <div class="guide-modal-content">
+      
+      <div class="guide-header">
+        <div class="guide-title">
+          <i class="fa-solid fa-map-location-dot"></i>
+          <div>
+            <h2>臺中市微水力發電潛能盤點探索指引</h2>
+            <p>涵蓋 18 處盤點場址（16 處列入潛能排序、2 處流量過低不列入成果）之 Web GIS 決策平台</p>
+          </div>
+        </div>
+        <button class="btn-close-modal" id="btn-close-guide"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="guide-body">
+        
+        <!-- Global KPI Grid -->
+        <div class="guide-kpi-grid">
+          <div class="guide-kpi-card">
+            <i class="fa-solid fa-location-dot" style="color: var(--primary-cyan); font-size: 20px;"></i>
+            <div class="g-kpi-num">16 <span style="font-size: 0.9rem; color: var(--text-muted);">/ 18</span></div>
+            <div class="g-kpi-unit">列入排序 / 總盤點處</div>
+            <div class="g-kpi-lbl">潛能評估場址</div>
+          </div>
+          <div class="guide-kpi-card">
+            <i class="fa-solid fa-bolt" style="color: var(--accent-green); font-size: 20px;"></i>
+            <div class="g-kpi-num">154.97</div>
+            <div class="g-kpi-unit">kW</div>
+            <div class="g-kpi-lbl">列入成果總裝置容量</div>
+          </div>
+          <div class="guide-kpi-card">
+            <i class="fa-solid fa-solar-panel" style="color: var(--accent-gold); font-size: 20px;"></i>
+            <div class="g-kpi-num">819.16</div>
+            <div class="g-kpi-unit">千度/年</div>
+            <div class="g-kpi-lbl">列入成果總年發電量</div>
+          </div>
+          <div class="guide-kpi-card">
+            <i class="fa-solid fa-seedling" style="color: #38ef7d; font-size: 20px;"></i>
+            <div class="g-kpi-num">388.3</div>
+            <div class="g-kpi-unit">公噸 CO₂e/年</div>
+            <div class="g-kpi-lbl">年潛能減碳效益</div>
+          </div>
+        </div>
+
+        <!-- Constraint Explanation Section -->
+        <div class="tiers-explain-section">
+          <h3><i class="fa-solid fa-shield-halved" style="color: var(--primary-cyan);"></i> 開發限制因子分類說明</h3>
+          <div class="constraint-explain-grid">
+            <div class="tier-explain-card" style="border-left: 3px solid var(--status-clean);">
+              <span class="t-exp-badge" style="background: rgba(0, 242, 254, 0.18); color: var(--status-clean); border: 1px solid var(--status-clean);">無限制因子 (9 處)</span>
+              <div class="t-exp-desc">土地權屬單純（公有地/未登錄地）、免實施環評、無敏感物種限制且道路可及，可直接優先推動。</div>
+            </div>
+            <div class="tier-explain-card" style="border-left: 3px solid var(--status-warn);">
+              <span class="t-exp-badge" style="background: rgba(246, 211, 101, 0.18); color: var(--status-warn); border: 1px solid var(--status-warn);">有限制因子 (9 處)</span>
+              <div class="t-exp-desc">涉及自來水水質水量保護區（應實施環評）、保育類敏感物種、私有地、饋線可併容量 0 kW 或需新闢道路等限制。</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Presets Section -->
+        <div class="presets-section">
+          <h3><i class="fa-solid fa-wand-magic-sparkles" style="color: var(--accent-gold);"></i> 快速探索主題捷徑</h3>
+          <div class="presets-grid">
+            <button class="btn-preset" id="preset-no-constraint">
+              <div class="preset-icon" style="color: var(--status-clean);"><i class="fa-solid fa-circle-check"></i></div>
+              <div class="preset-info">
+                <h4>無限制因子場址 (9 處)</h4>
+                <p>篩選免環評、無敏感物種且權屬單純之優先推動點位</p>
+              </div>
+            </button>
+            <button class="btn-preset" id="preset-has-constraint">
+              <div class="preset-icon" style="color: var(--status-warn); background: rgba(246, 211, 101, 0.15);"><i class="fa-solid fa-triangle-exclamation"></i></div>
+              <div class="preset-info">
+                <h4>檢視有限制因子場址 (9 處)</h4>
+                <p>檢視需環評、涉及敏感物種、私有地或無饋線餘裕場址</p>
+              </div>
+            </button>
+            <button class="btn-preset" id="preset-top5">
+              <div class="preset-icon"><i class="fa-solid fa-trophy"></i></div>
+              <div class="preset-info">
+                <h4>發電潛能前 5 名場址</h4>
+                <p>查看食水嵙溪、國光淨化場、石岡壩及乾溪高潛能點位</p>
+              </div>
+            </button>
+            <button class="btn-preset" id="preset-edu-disaster">
+              <div class="preset-icon"><i class="fa-solid fa-hand-holding-heart"></i></div>
+              <div class="preset-info">
+                <h4>結合環教觀光與防災預警 (7 處)</h4>
+                <p>篩選水資中心、水利園區及麻園頭溪淹水監測結合點位</p>
+              </div>
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="guide-footer">
+        <button class="btn-header primary" id="btn-start-explore">
+          <i class="fa-solid fa-play"></i> 直接進入圖台探索
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Full Site Primary Evaluation Modal -->
+  <div class="modal-backdrop" id="site-eval-modal">
+    <div class="eval-modal-content">
+      
+      <!-- Modal Header -->
+      <div class="eval-header">
+        <div class="eval-header-title">
+          <span class="rank-pill-lg" id="eval-modal-rank-badge">第 1 名</span>
+          <h2 id="eval-modal-title">食水嵙溪跌水工 20</h2>
+          <span class="constraint-badge warn" id="eval-modal-constraint-badge">有限制因子</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <button class="btn-header" onclick="window.print()" title="列印或另存初評表 PDF">
+            <i class="fa-solid fa-print"></i> 列印初評表
+          </button>
+          <button class="btn-close-modal" id="btn-close-eval"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="eval-body">
+        
+        <!-- Photo & Video Lightbox Gallery -->
+        <div class="gallery-section" id="gallery-section">
+          <div class="hero-image-wrap">
+            <img id="eval-hero-img" src="" alt="套繪圖資預覽" />
+            <video id="eval-hero-video" controls muted loop playsinline style="display: none; width: 100%; height: 100%; object-fit: contain; background: #000;"></video>
+          </div>
+          <div class="thumbnails-row" id="eval-thumbs-row">
+            <!-- Thumbnails rendered via JS -->
+          </div>
+        </div>
+
+        <!-- 1. 基本資料與限制條件 -->
+        <div class="eval-block">
+          <div class="eval-block-title">
+            <i class="fa-solid fa-circle-info"></i> 基本資料與潛能排序
+          </div>
+          <table class="eval-table">
+            <tr>
+              <td class="field-name">潛能排序 / 彙整表編號</td>
+              <td class="field-val"><span id="ev-rank-text" class="val-highlight">-</span></td>
+            </tr>
+            <tr>
+              <td class="field-name">限制因子評估</td>
+              <td class="field-val" id="ev-constraint-detail">-</td>
+            </tr>
+            <tr>
+              <td class="field-name">位置說明</td>
+              <td class="field-val" id="ev-location">-</td>
+            </tr>
+            <tr>
+              <td class="field-name">行政區位置 (區/里)</td>
+              <td class="field-val" id="ev-district">-</td>
+            </tr>
+            <tr>
+              <td class="field-name">TWD97 座標 / WGS84 經緯度</td>
+              <td class="field-val" id="ev-coord">-</td>
+            </tr>
+            <tr>
+              <td class="field-name">潛能點水系 (集水面積)</td>
+              <td class="field-val" id="ev-river">-</td>
+            </tr>
+            <tr>
+              <td class="field-name">周邊土地利用現況</td>
+              <td class="field-val" id="ev-land-use">-</td>
+            </tr>
+            <tr>
+              <td class="field-name">既有或規劃中水利建造物</td>
+              <td class="field-val" id="ev-struct">-</td>
+            </tr>
+            <tr>
+              <td class="field-name">開發樣態</td>
+              <td class="field-val" id="ev-dev-type">-</td>
+            </tr>
+          </table>
+        </div>
+
+        <!-- 2. 發電潛能與減碳效益 -->
+        <div class="eval-block">
+          <div class="eval-block-title">
+            <i class="fa-solid fa-bolt"></i> 發電潛能與減碳效益
+          </div>
+          <table class="eval-table">
+            <tr>
+              <td class="field-name">設計流量 (Q50% / 實測流量)</td>
+              <td class="field-val" id="ev-q50">-</td>
+            </tr>
+            <tr>
+              <td class="field-name">設計水頭 (H)</td>
+              <td class="field-val" id="ev-head">-</td>
+            </tr>
+            <tr>
+              <td class="field-name">裝置容量 (kW)</td>
+              <td class="field-val"><span id="ev-kw" class="val-highlight">-</span></td>
+            </tr>
+            <tr>
+              <td class="field-name">預估年發電量 (千度/年)</td>
+              <td class="field-val"><span id="ev-gen" class="val-highlight">-</span></td>
+            </tr>
+            <tr>
+              <td class="field-name">潛能減碳量 (kg CO₂e/年)</td>
+              <td class="field-val"><span id="ev-carbon" class="val-highlight" style="color: var(--accent-green);">-</span></td>
+            </tr>
+          </table>
+        </div>
+
+        <!-- 3. 土地條件 -->
+        <div class="eval-block">
+          <div class="eval-block-title">
+            <i class="fa-solid fa-landmark"></i> 土地條件與管理單位
+          </div>
+          <table class="eval-table">
+            <tr>
+              <td class="field-name">地籍資料 (地段及地號)</td>
+              <td class="field-val" id="ev-cadastral">-</td>
+            </tr>
+            <tr>
+              <td class="field-name">公有地或私有地</td>
+              <td class="field-val" id="ev-land-owner">-</td>
+            </tr>
+            <tr>
+              <td class="field-name">是否涉及原住民土地</td>
+              <td class="field-val" id="ev-indigenous">-</td>
+            </tr>
+            <tr>
+              <td class="field-name">土地管理單位</td>
+              <td class="field-val" id="ev-land-manager">-</td>
+            </tr>
+            <tr>
+              <td class="field-name">水利建造物管理單位</td>
+              <td class="field-val" id="ev-struct-manager">-</td>
+            </tr>
+          </table>
+        </div>
+
+        <!-- 4. 生態及環境影響評估條件 -->
+        <div class="eval-block">
+          <div class="eval-block-title">
+            <i class="fa-solid fa-leaf"></i> 生態及環境影響評估條件
+          </div>
+          <table class="eval-table">
+            <tr>
+              <td class="field-name">涉及環境保護敏感項目</td>
+              <td class="field-val" id="ev-ecology">-</td>
+            </tr>
+            <tr>
+              <td class="field-name">實施環境影響評估條件</td>
+              <td class="field-val" id="ev-eia">-</td>
+            </tr>
+          </table>
+        </div>
+
+        <!-- 5. 饋線及交通條件 -->
+        <div class="eval-block">
+          <div class="eval-block-title">
+            <i class="fa-solid fa-plug"></i> 饋線及交通條件
+          </div>
+          <table class="eval-table">
+            <tr>
+              <td class="field-name">可併網之饋線距離</td>
+              <td class="field-val" id="ev-grid">-</td>
+            </tr>
+            <tr>
+              <td class="field-name">道路距離</td>
+              <td class="field-val" id="ev-road">-</td>
+            </tr>
+          </table>
+        </div>
+
+        <!-- 6. 可結合推動事項 -->
+        <div class="eval-block">
+          <div class="eval-block-title">
+            <i class="fa-solid fa-handshake"></i> 可結合推動事項
+          </div>
+          <table class="eval-table">
+            <tr>
+              <td class="field-name">環境教育、社區防災、觀光及經濟</td>
+              <td class="field-val" id="ev-promotion">-</td>
+            </tr>
+          </table>
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <!-- Synchronous Inline Data Script -->
+  <script src="sites_data.js?v=2.0"></script>
+
+  <!-- App Logic Script -->
+  <script src="app.js?v=2.0"></script>
+
+</body>
+</html>
