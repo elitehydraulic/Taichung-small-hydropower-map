@@ -12,6 +12,26 @@ document.addEventListener('DOMContentLoaded', () => {
   let activeBasemap = 'nlsc_emap';
   let tileLayers = {};
 
+  // Safe DOM Builder (avoids innerHTML string interpolation)
+  function createEl(tag, attrs, ...children) {
+    const el = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === 'className') el.className = v;
+        else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+        else if (k === 'text') el.textContent = v;
+        else if (v !== undefined && v !== null) el.setAttribute(k, String(v));
+      }
+    }
+    for (const child of children) {
+      if (child === null || child === undefined || child === false) continue;
+      el.appendChild(typeof child === 'string' || typeof child === 'number'
+        ? document.createTextNode(String(child))
+        : child);
+    }
+    return el;
+  }
+
   // Filter & Sort State
   const filterState = {
     constraint: 'ALL',   // 'ALL' | 'NONE' (無限制因子) | 'HAS' (有限制因子)
@@ -109,12 +129,18 @@ document.addEventListener('DOMContentLoaded', () => {
       mobileSheetToggle.addEventListener('click', () => {
         const isCollapsed = sidebarPanel.classList.toggle('sheet-collapsed');
         if (mobileSheetLabel) {
-          mobileSheetLabel.innerHTML = isCollapsed
-            ? '<i class="fa-solid fa-chevron-up"></i> 展開篩選與清單'
-            : '<i class="fa-solid fa-chevron-down"></i> 收合清單看地圖';
+          mobileSheetLabel.replaceChildren(
+            createEl('i', { className: isCollapsed ? 'fa-solid fa-chevron-up' : 'fa-solid fa-chevron-down' }),
+            document.createTextNode(isCollapsed ? ' 展開篩選與清單' : ' 收合清單看地圖')
+          );
         }
         setTimeout(() => { if (map) map.invalidateSize(); }, 320);
       });
+    }
+
+    const btnPrintEval = document.getElementById('btn-print-eval');
+    if (btnPrintEval) {
+      btnPrintEval.addEventListener('click', () => window.print());
     }
 
     if (btnCloseGuide) btnCloseGuide.addEventListener('click', hideGuidedModal);
@@ -315,7 +341,7 @@ document.addEventListener('DOMContentLoaded', () => {
       '陽明山排水'
     ];
     if (!riverChipsContainer) return;
-    riverChipsContainer.innerHTML = '';
+    riverChipsContainer.replaceChildren();
     
     riversList.forEach(river => {
       const chip = document.createElement('div');
@@ -350,17 +376,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     tileLayers.nlsc_emap = L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}', {
       maxZoom: 19,
-      attribution: '&copy; <a href="https://maps.nlsc.gov.tw/" target="_blank">內政部國土測繪中心 NLSC</a>'
+      attribution: '&copy; <a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener noreferrer">內政部國土測繪中心 NLSC</a>'
     });
 
     tileLayers.nlsc_photo = L.tileLayer('https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/{z}/{y}/{x}', {
       maxZoom: 19,
-      attribution: '&copy; <a href="https://maps.nlsc.gov.tw/" target="_blank">內政部國土測繪中心 NLSC</a>'
+      attribution: '&copy; <a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener noreferrer">內政部國土測繪中心 NLSC</a>'
     });
 
     const cadastralTiles = L.tileLayer('https://wmts.nlsc.gov.tw/wmts/LAND_OPENDATA/default/GoogleMapsCompatible/{z}/{y}/{x}', {
       maxZoom: 19,
-      attribution: '&copy; <a href="https://maps.nlsc.gov.tw/" target="_blank">內政部國土測繪中心 NLSC</a>'
+      attribution: '&copy; <a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener noreferrer">內政部國土測繪中心 NLSC</a>'
     });
     tileLayers.nlsc_cadastral = L.layerGroup([
       tileLayers.nlsc_emap,
@@ -369,7 +395,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     tileLayers.nlsc_b5000 = L.tileLayer('https://wmts.nlsc.gov.tw/wmts/B5000/default/GoogleMapsCompatible/{z}/{y}/{x}', {
       maxZoom: 19,
-      attribution: '&copy; <a href="https://maps.nlsc.gov.tw/" target="_blank">內政部國土測繪中心 NLSC</a>'
+      attribution: '&copy; <a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener noreferrer">內政部國土測繪中心 NLSC</a>'
     });
 
     activeBasemap = 'nlsc_emap';
@@ -507,46 +533,73 @@ document.addEventListener('DOMContentLoaded', () => {
         const size = site.excluded ? 28 : Math.max(28, Math.min(44, 28 + (site.capacity_kw / 6)));
         const badgeText = site.excluded ? '未列' : site.rank;
 
+        const markerEl = createEl(
+          'div',
+          { className: 'custom-leaflet-marker', style: { width: `${size}px`, height: `${size}px`, color } },
+          createEl('div', {
+            className: 'marker-inner',
+            style: { background: color, fontSize: site.excluded ? '9px' : '11px' },
+            text: String(badgeText)
+          })
+        );
+
         const customIcon = L.divIcon({
           className: 'custom-marker-wrapper',
-          html: `
-            <div class="custom-leaflet-marker" style="width: ${size}px; height: ${size}px; color: ${color};">
-              <div class="marker-inner" style="background: ${color}; font-size: ${site.excluded ? '9px' : '11px'};">
-                ${badgeText}
-              </div>
-            </div>
-          `,
+          html: markerEl,
           iconSize: [size, size],
           iconAnchor: [size / 2, size / 2]
         });
 
         const marker = L.marker([site.lat, site.lng], { icon: customIcon });
-        const statusTag = site.excluded
-          ? '<span style="color:#ff416c;font-weight:700;">未列入成果（流量過低）</span>'
+        const statusTagEl = site.excluded
+          ? createEl('span', { style: { color: '#ff416c', fontWeight: '700' }, text: '未列入成果（流量過低）' })
           : (site.has_constraint
-              ? '<span style="color:#d97706;font-weight:700;">有限制因子</span>'
-              : '<span style="color:#0284c7;font-weight:700;">無限制因子</span>');
+              ? createEl('span', { style: { color: '#d97706', fontWeight: '700' }, text: '有限制因子' })
+              : createEl('span', { style: { color: '#0284c7', fontWeight: '700' }, text: '無限制因子' }));
 
-        const popupHtml = `
-          <div style="min-width: 235px; font-family: 'Noto Sans TC', sans-serif;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-              <span style="background:#0f172a; color:#00f2fe; padding:2px 6px; border-radius:4px; font-size:11px; font-weight:700;">${site.rank_label}</span>
-              <span style="font-size:11px; color:#64748b;">編號 #${String(site.site_id).padStart(2, '0')}</span>
-            </div>
-            <div style="font-weight: 700; font-size: 14px; margin-bottom: 4px; color: #0b0f19;">${site.title}</div>
-            <div style="font-size: 12px; color: #475569; margin-bottom: 8px;">${site.river} · ${statusTag}</div>
-            <div style="background: #f1f5f9; padding: 6px 10px; border-radius: 6px; font-size: 12px; margin-bottom: 8px; color: #1e293b;">
-              <div>有效水頭：<strong>${site.head_text}</strong></div>
-              <div>裝置容量：<strong>${site.capacity_kw.toFixed(2)} kW</strong></div>
-              <div>年發電量：<strong>${site.annual_gen_kwh.toFixed(2)} 千度/年</strong></div>
-            </div>
-            <button onclick="window.openSiteModal(${site.site_id})" style="width: 100%; background: #00f2fe; color: #0b0f19; border: none; padding: 7px; border-radius: 4px; font-weight: 700; font-size: 12px; cursor: pointer;">
-              查看完整初評表 <i class="fa-solid fa-chevron-right"></i>
-            </button>
-          </div>
-        `;
+        const popupBtn = createEl(
+          'button',
+          {
+            type: 'button',
+            style: {
+              width: '100%', background: '#00f2fe', color: '#0b0f19',
+              border: 'none', padding: '7px', borderRadius: '4px',
+              fontWeight: '700', fontSize: '12px', cursor: 'pointer'
+            }
+          },
+          '查看完整初評表 ',
+          createEl('i', { className: 'fa-solid fa-chevron-right' })
+        );
+        popupBtn.addEventListener('click', () => openSiteEvalModal(site));
 
-        marker.bindPopup(popupHtml);
+        const popupEl = createEl(
+          'div',
+          { style: { minWidth: '235px', fontFamily: "'Noto Sans TC', sans-serif" } },
+          createEl(
+            'div',
+            { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' } },
+            createEl('span', {
+              style: { background: '#0f172a', color: '#00f2fe', padding: '2px 6px', borderRadius: '4px', fontSize: '11px', fontWeight: '700' },
+              text: site.rank_label
+            }),
+            createEl('span', {
+              style: { fontSize: '11px', color: '#64748b' },
+              text: `編號 #${String(site.site_id).padStart(2, '0')}`
+            })
+          ),
+          createEl('div', { style: { fontWeight: '700', fontSize: '14px', marginBottom: '4px', color: '#0b0f19' }, text: site.title }),
+          createEl('div', { style: { fontSize: '12px', color: '#475569', marginBottom: '8px' } }, `${site.river} · `, statusTagEl),
+          createEl(
+            'div',
+            { style: { background: '#f1f5f9', padding: '6px 10px', borderRadius: '6px', fontSize: '12px', marginBottom: '8px', color: '#1e293b' } },
+            createEl('div', null, '有效水頭：', createEl('strong', { text: site.head_text })),
+            createEl('div', null, '裝置容量：', createEl('strong', { text: `${site.capacity_kw.toFixed(2)} kW` })),
+            createEl('div', null, '年發電量：', createEl('strong', { text: `${site.annual_gen_kwh.toFixed(2)} 千度/年` }))
+          ),
+          popupBtn
+        );
+
+        marker.bindPopup(popupEl);
         markersGroup.addLayer(marker);
       }
     });
@@ -555,68 +608,93 @@ document.addEventListener('DOMContentLoaded', () => {
   // 7. Render Sidebar Site Cards
   function renderSiteCards() {
     if (!siteCardsList) return;
-    siteCardsList.innerHTML = '';
+    siteCardsList.replaceChildren();
 
     if (filteredSites.length === 0) {
-      siteCardsList.innerHTML = `
-        <div style="text-align: center; color: var(--text-muted); padding: 40px 20px;">
-          <i class="fa-solid fa-filter-circle-xmark" style="font-size: 36px; margin-bottom: 12px; color: var(--text-dim);"></i>
-          <p>無符合條件之場址，請嘗試調整篩選條件。</p>
-        </div>
-      `;
+      siteCardsList.appendChild(
+        createEl(
+          'div',
+          { style: { textAlign: 'center', color: 'var(--text-muted)', padding: '40px 20px' } },
+          createEl('i', { className: 'fa-solid fa-filter-circle-xmark', style: { fontSize: '36px', marginBottom: '12px', color: 'var(--text-dim)' } }),
+          createEl('p', { text: '無符合條件之場址，請嘗試調整篩選條件。' })
+        )
+      );
       return;
     }
 
     filteredSites.forEach(site => {
-      const card = document.createElement('div');
       const statusClass = site.excluded ? 'status-excl' : (site.has_constraint ? 'status-warn' : 'status-clean');
-      card.className = `site-card ${statusClass}`;
 
-      const badgeHtml = site.excluded
-        ? `<span class="constraint-badge excl">未列入成果</span>`
+      const badgeEl = site.excluded
+        ? createEl('span', { className: 'constraint-badge excl', text: '未列入成果' })
         : (site.has_constraint
-            ? `<span class="constraint-badge warn"><i class="fa-solid fa-triangle-exclamation"></i> 有限制因子</span>`
-            : `<span class="constraint-badge clean"><i class="fa-solid fa-circle-check"></i> 無限制因子</span>`);
+            ? createEl('span', { className: 'constraint-badge warn' }, createEl('i', { className: 'fa-solid fa-triangle-exclamation' }), ' 有限制因子')
+            : createEl('span', { className: 'constraint-badge clean' }, createEl('i', { className: 'fa-solid fa-circle-check' }), ' 無限制因子'));
 
-      card.innerHTML = `
-        <div class="card-top">
-          <div class="card-title">
-            <span class="card-rank ${site.excluded ? 'excl' : ''}">${site.rank_label}</span>
-            <span class="title-text">${site.title}</span>
-          </div>
-          ${badgeHtml}
-        </div>
-
-        <div class="card-metrics">
-          <div class="metric-cell">
-            <span class="metric-lbl">有效水頭</span>
-            <span class="metric-val">${site.head_val.toFixed(2)} m</span>
-          </div>
-          <div class="metric-cell">
-            <span class="metric-lbl">裝置容量</span>
-            <span class="metric-val">${site.capacity_kw.toFixed(2)} kW</span>
-          </div>
-          <div class="metric-cell">
-            <span class="metric-lbl">年發電量</span>
-            <span class="metric-val">${site.annual_gen_kwh.toFixed(2)} 千度</span>
-          </div>
-        </div>
-
-        <div class="card-footer">
-          <div class="river-tag">
-            <i class="fa-solid fa-water"></i> <strong>${site.river}</strong>
-            <span style="color: var(--text-dim);">| 編號 #${String(site.site_id).padStart(2, '0')}</span>
-          </div>
-          <div class="click-hint">詳細初評表 <i class="fa-solid fa-angle-right"></i></div>
-        </div>
-
-        ${site.notes ? `
-          <div class="card-notes-alert">
-            <i class="fa-solid fa-triangle-exclamation"></i>
-            <span>${site.notes}</span>
-          </div>
-        ` : ''}
-      `;
+      const card = createEl(
+        'div',
+        { className: `site-card ${statusClass}` },
+        createEl(
+          'div',
+          { className: 'card-top' },
+          createEl(
+            'div',
+            { className: 'card-title' },
+            createEl('span', { className: `card-rank ${site.excluded ? 'excl' : ''}`, text: site.rank_label }),
+            createEl('span', { className: 'title-text', text: site.title })
+          ),
+          badgeEl
+        ),
+        createEl(
+          'div',
+          { className: 'card-metrics' },
+          createEl(
+            'div',
+            { className: 'metric-cell' },
+            createEl('span', { className: 'metric-lbl', text: '有效水頭' }),
+            createEl('span', { className: 'metric-val', text: `${site.head_val.toFixed(2)} m` })
+          ),
+          createEl(
+            'div',
+            { className: 'metric-cell' },
+            createEl('span', { className: 'metric-lbl', text: '裝置容量' }),
+            createEl('span', { className: 'metric-val', text: `${site.capacity_kw.toFixed(2)} kW` })
+          ),
+          createEl(
+            'div',
+            { className: 'metric-cell' },
+            createEl('span', { className: 'metric-lbl', text: '年發電量' }),
+            createEl('span', { className: 'metric-val', text: `${site.annual_gen_kwh.toFixed(2)} 千度` })
+          )
+        ),
+        createEl(
+          'div',
+          { className: 'card-footer' },
+          createEl(
+            'div',
+            { className: 'river-tag' },
+            createEl('i', { className: 'fa-solid fa-water' }),
+            ' ',
+            createEl('strong', { text: site.river }),
+            ' ',
+            createEl('span', { style: { color: 'var(--text-dim)' }, text: `| 編號 #${String(site.site_id).padStart(2, '0')}` })
+          ),
+          createEl(
+            'div',
+            { className: 'click-hint' },
+            '詳細初評表 ',
+            createEl('i', { className: 'fa-solid fa-angle-right' })
+          )
+        ),
+        site.notes
+          ? createEl(
+              'div',
+              { className: 'card-notes-alert' },
+              createEl('i', { className: 'fa-solid fa-triangle-exclamation' }),
+              createEl('span', { text: site.notes })
+            )
+          : null
+      );
 
       card.addEventListener('click', () => {
         if (site.lat && site.lng && map) {
@@ -641,13 +719,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const cBadge = document.getElementById('eval-modal-constraint-badge');
     if (site.excluded) {
       cBadge.className = 'constraint-badge excl';
-      cBadge.innerHTML = '流量過低未列入成果';
+      cBadge.textContent = '流量過低未列入成果';
     } else if (site.has_constraint) {
       cBadge.className = 'constraint-badge warn';
-      cBadge.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> 有限制因子';
+      cBadge.replaceChildren(createEl('i', { className: 'fa-solid fa-triangle-exclamation' }), document.createTextNode(' 有限制因子'));
     } else {
       cBadge.className = 'constraint-badge clean';
-      cBadge.innerHTML = '<i class="fa-solid fa-circle-check"></i> 無限制因子';
+      cBadge.replaceChildren(createEl('i', { className: 'fa-solid fa-circle-check' }), document.createTextNode(' 無限制因子'));
     }
 
     // Photo & Video Gallery (4 套繪圖資 + 現勘影片)
@@ -655,7 +733,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const heroImg = document.getElementById('eval-hero-img');
     const heroVideo = document.getElementById('eval-hero-video');
     const thumbsRow = document.getElementById('eval-thumbs-row');
-    thumbsRow.innerHTML = '';
+    thumbsRow.replaceChildren();
 
     if (heroVideo) {
       heroVideo.pause();
@@ -676,10 +754,11 @@ document.addEventListener('DOMContentLoaded', () => {
           if (!hasVideos) document.getElementById('gallery-section').style.display = 'none';
         };
         site.images.forEach((imgUrl, idx) => {
-          const thumb = document.createElement('div');
-          thumb.className = `thumb-item ${idx === 0 ? 'active' : ''}`;
-          thumb.title = imgLabels[idx] || `圖資 ${idx + 1}`;
-          thumb.innerHTML = `<img src="${imgUrl}" alt="${imgLabels[idx] || '套繪圖'}" />`;
+          const thumb = createEl(
+            'div',
+            { className: `thumb-item ${idx === 0 ? 'active' : ''}`, title: imgLabels[idx] || `圖資 ${idx + 1}` },
+            createEl('img', { src: imgUrl, alt: imgLabels[idx] || '套繪圖' })
+          );
           thumb.addEventListener('click', () => {
             if (heroVideo) {
               heroVideo.pause();
@@ -696,15 +775,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (hasVideos) {
         site.videos.forEach((vidObj, vIdx) => {
-          const thumb = document.createElement('div');
-          thumb.className = `thumb-item video-thumb ${(!hasImages && vIdx === 0) ? 'active' : ''}`;
-          thumb.title = vidObj.label || `現勘影片 ${vIdx + 1}`;
-          thumb.innerHTML = `
-            <div class="video-thumb-inner">
-              <i class="fa-solid fa-circle-play"></i>
-              <span>現勘影片 ${vIdx + 1}</span>
-            </div>
-          `;
+          const thumb = createEl(
+            'div',
+            { className: `thumb-item video-thumb ${(!hasImages && vIdx === 0) ? 'active' : ''}`, title: vidObj.label || `現勘影片 ${vIdx + 1}` },
+            createEl(
+              'div',
+              { className: 'video-thumb-inner' },
+              createEl('i', { className: 'fa-solid fa-circle-play' }),
+              createEl('span', { text: `現勘影片 ${vIdx + 1}` })
+            )
+          );
           thumb.addEventListener('click', () => {
             heroImg.style.display = 'none';
             if (heroVideo) {
@@ -734,9 +814,15 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('ev-rank-text').innerText = `${site.rank_label}（盤點彙整表編號：${String(site.site_id).padStart(2, '0')}）`;
     const constraintEl = document.getElementById('ev-constraint-detail');
     if (site.has_constraint) {
-      constraintEl.innerHTML = `<span style="color: var(--accent-gold); font-weight: 700;">有限制因子：</span>${site.notes}`;
+      constraintEl.replaceChildren(
+        createEl('span', { style: { color: 'var(--accent-gold)', fontWeight: '700' }, text: '有限制因子：' }),
+        document.createTextNode(site.notes || '')
+      );
     } else {
-      constraintEl.innerHTML = `<span style="color: var(--primary-cyan); font-weight: 700;">無限制因子</span>（公有地或未登錄地、免環評、無敏感物種限制）`;
+      constraintEl.replaceChildren(
+        createEl('span', { style: { color: 'var(--primary-cyan)', fontWeight: '700' }, text: '無限制因子' }),
+        document.createTextNode('（公有地或未登錄地、免環評、無敏感物種限制）')
+      );
     }
 
     document.getElementById('ev-location').innerText = site.location_desc || '-';
@@ -774,11 +860,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     siteEvalModal.classList.add('active');
   }
-
-  window.openSiteModal = function(siteId) {
-    const site = allSites.find(s => s.site_id === siteId);
-    if (site) openSiteEvalModal(site);
-  };
 
   // Start
   setupImmediateListeners();

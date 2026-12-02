@@ -5,17 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>臺中市微水力發電潛力場址 Web GIS 圖台</title>
   <meta name="description" content="臺中市微水力發電潛力場址互動式 Web GIS 圖台與決策篩選平台">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://wmts.nlsc.gov.tw; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self';">
 
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
 
-  <!-- FontAwesome Icons -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- FontAwesome Icons (Self-Hosted) -->
+  <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
 
-  <!-- Leaflet CSS -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <!-- Leaflet CSS (Self-Hosted) -->
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
 
   <!-- App Styles -->
   <link rel="stylesheet" href="styles.css?v=2.0">
@@ -357,7 +359,7 @@
           <span class="constraint-badge warn" id="eval-modal-constraint-badge">有限制因子</span>
         </div>
         <div style="display: flex; align-items: center; gap: 8px;">
-          <button class="btn-header" onclick="window.print()" title="列印或另存初評表 PDF">
+          <button class="btn-header" id="btn-print-eval" type="button" title="列印或另存初評表 PDF">
             <i class="fa-solid fa-print"></i> 列印初評表
           </button>
           <button class="btn-close-modal" id="btn-close-eval"><i class="fa-solid fa-xmark"></i></button>
@@ -533,14 +535,14 @@
     </div>
   </div>
 
-  <!-- Leaflet JS -->
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <!-- Leaflet JS (Self-Hosted) -->
+  <script src="vendor/leaflet/leaflet.js"></script>
 
   <!-- Synchronous Inline Data Script -->
-  <script src="sites_data.js?v=2.0"></script>
+  <script src="sites_data.js?v=2.1"></script>
 
   <!-- App Logic Script -->
-  <script src="app.js?v=2.0"></script>
+  <script src="app.js?v=2.1"></script>
 
 </body>
 </html>
